@@ -896,6 +896,7 @@ function App() {
         await castSendControl('disconnect')
       }
       setPlayingOverride(null)
+      void mutateDlna()
       showNotice(`Disconnected from ${name}. Your library and playback position are kept.`, 'info')
     } catch (error) {
       showNotice(typeof error === 'string' ? error : error instanceof Error ? error.message : String(error), 'error')

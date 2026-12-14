@@ -219,6 +219,13 @@ export default function QueuePanel({
         )}
       </section>
 
+      <PlaylistManager
+        snapshot={snapshot}
+        selectedMediaIds={selectedMediaIds}
+        onNotice={onNotice}
+        onSelectionConsumed={onSelectionConsumed}
+      />
+
       <section className="queue-section" aria-labelledby="queue-title">
         <div className="queue-section-head">
           <div><div className="section-eyebrow">UP NEXT</div><h2 id="queue-title">Playback queue</h2><p>This is the real playback order. Reorder items here to change what plays next.</p></div>
@@ -294,13 +301,6 @@ export default function QueuePanel({
           })}
         </div>
       </section>
-
-      <PlaylistManager
-        snapshot={snapshot}
-        selectedMediaIds={selectedMediaIds}
-        onNotice={onNotice}
-        onSelectionConsumed={onSelectionConsumed}
-      />
 
       <div className="queue-player-hints">
         <button onClick={onTogglePlay} disabled={!canControl}><span>{isPlaying ? <Pause size={15} /> : <Play size={15} />}</span> {isPlaying ? 'Pause' : 'Play'}</button>

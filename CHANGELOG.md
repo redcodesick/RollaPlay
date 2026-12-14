@@ -2,6 +2,13 @@
 
 All notable changes to RollaPlay are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.7] - 2026-12-14
+
+### Fixed
+
+- Playlists page layout: **Saved playlists** now sit under **Now playing**, and **Up next** is last.
+- Disconnecting a Cast receiver now clears the selected device state in the app even if the sender page is already gone.
+
 ## [0.4.6] - 2026-12-14
 
 ### Changed

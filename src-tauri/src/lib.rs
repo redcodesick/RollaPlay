@@ -2272,6 +2272,21 @@ async fn cast_send_control(
             server.cast_grants().revoke_media(media_file_id);
         }
     }
+    if action == "disconnect" {
+        // Explicit disconnect: clear local session state so the UI reflects the
+        // disconnect even when the sender page has already gone away. Keep the
+        // media reference/history in the database for resume.
+        let current = cast.snapshot().media_file_id;
+        if let Some(media_file_id) = current {
+            server.cast_grants().revoke_media(media_file_id);
+        }
+        cast.mark_session_disconnected();
+        // If the sender page was already gone, the session is still cleared
+        // locally; do not surface a spurious error for an explicit disconnect.
+        if result.is_err() && cast.snapshot().device_name.is_none() {
+            return Ok(());
+        }
+    }
     result
 }
 

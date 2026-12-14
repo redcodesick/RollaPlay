@@ -481,6 +481,7 @@ async fn handle_playback_event(state: &CastBridgeState, event: Value) {
                 if session_matches {
                     snapshot.public.device_name = None;
                     snapshot.active_cast_session_id = None;
+                    snapshot.public.cast_state = Some("NOT_CONNECTED".to_string());
                     snapshot.public.session_state = session_state.clone().or_else(|| Some("SESSION_ENDED".to_string()));
                     snapshot.public.player_state = Some("IDLE".to_string());
                     snapshot.public.position_seconds = Some(0.0);
@@ -830,6 +831,26 @@ impl CastSenderManager {
         if let Ok(mut stored) = self.inner.media_url_probe.lock() {
             *stored = Some(probe);
         }
+    }
+
+    /// Clears the active Cast session from the local snapshot. Used when the
+    /// user explicitly disconnects so the UI does not keep showing a selected
+    /// receiver if the sender page is already gone or the session-end event is
+    /// missed. Media reference/history are preserved by the database layer.
+    pub fn mark_session_disconnected(&self) {
+        let mut snapshot = self
+            .inner
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        snapshot.public.device_name = None;
+        snapshot.active_cast_session_id = None;
+        snapshot.public.cast_state = Some("NOT_CONNECTED".to_string());
+        snapshot.public.session_state = Some("SESSION_ENDED".to_string());
+        snapshot.public.player_state = Some("IDLE".to_string());
+        snapshot.public.position_seconds = Some(0.0);
+        snapshot.public.duration_seconds = None;
+        snapshot.public.updated_at_epoch_ms = now_epoch_ms();
     }
 
     pub fn send_command(&self, command: Value) -> Result<(), String> {
