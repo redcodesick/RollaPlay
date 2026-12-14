@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
-  AlertCircle, ArrowDown, ArrowUp, Clock3, GripVertical,
-  ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, RefreshCw, Repeat, Repeat1,
+  AlertCircle, ArrowDown, ArrowUp, GripVertical,
+  ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, Radio, RefreshCw, Repeat, Repeat1,
   Shuffle, SkipBack, SkipForward, Trash2, X,
 } from 'lucide-react'
 import {
-  clearWatchHistory, formatDuration, hasPlayableQueueEntry, isPlaylistAvailable,
+  formatDuration, hasPlayableQueueEntry, isPlaylistAvailable,
   playNext as commandNext, playNow, playPrevious,
   queueAdd, queueClear, queueRemove, queueReorder, recoverPlayback,
-  setPlaybackMode, setRepeat, setShuffle, totalDuration,
+  setPlaybackMode, setRepeat, setShuffle, stateLabel, totalDuration,
   type PlaybackSnapshot, type QueueAddMode,
 } from '../playlist'
 import PlaylistManager from './PlaylistManager'
@@ -16,6 +16,7 @@ import PlaylistManager from './PlaylistManager'
 type Props = {
   snapshot: PlaybackSnapshot | null
   castConnected: boolean
+  castDeviceName?: string | null
   selectedMediaIds: number[]
   onNotice: (message: string, level?: 'info' | 'success' | 'warning' | 'error') => void
   onSelectionConsumed?: () => void
@@ -55,8 +56,7 @@ function entryLabel(tone: string) {
 }
 
 export default function QueuePanel({
-  snapshot, castConnected, selectedMediaIds, onNotice, onSelectionConsumed, onTogglePlay, isPlaying,
-  onHistoryCleared,
+  snapshot, castConnected, castDeviceName, selectedMediaIds, onNotice, onSelectionConsumed, onTogglePlay, isPlaying,
 }: Props) {
   const available = isPlaylistAvailable()
   const [busy, setBusy] = useState(false)
@@ -91,23 +91,15 @@ export default function QueuePanel({
     || !snapshot.current_entry_id
   )
 
-  async function clearHistory() {
-    if (!snapshot?.history.length) return
-    await guard(async () => {
-      await clearWatchHistory()
-      onHistoryCleared?.()
-      onNotice('Watch history cleared.', 'success')
-    })
-  }
-
   const queue = snapshot?.queue ?? []
   const queueRef = useRef(queue)
   queueRef.current = queue
+  const currentEntry = queue.find((entry) => entry.entry_id === snapshot?.current_entry_id) ?? null
+  const currentIndex = currentEntry ? queue.findIndex((entry) => entry.entry_id === currentEntry.entry_id) : -1
+  const upcomingCount = currentIndex >= 0 ? Math.max(0, queue.length - currentIndex - 1) : queue.length
   const remainingQueue = drag ? queue.filter((entry) => entry.entry_id !== drag.entryId) : queue
   const dropBeforeId = drag ? (remainingQueue[drag.targetIndex]?.entry_id ?? '') : ''
 
-  // Return the insertion position in the array *after* the dragged item is
-  // removed, which is exactly what `queueReorder` expects.
   function targetIndexFor(clientY: number, entryId: string) {
     const rows = Array.from(queueListRef.current?.querySelectorAll<HTMLDivElement>('[data-queue-entry]') ?? [])
       .filter((row) => row.dataset.queueEntry !== entryId)
@@ -127,9 +119,6 @@ export default function QueuePanel({
     setDrag(next)
   }
 
-  // Listen on the window instead of the grip button: element-level pointer
-  // capture is unreliable inside WebView2, and the mouse often leaves the
-  // small grip while dragging.
   const dragging = drag !== null
   useEffect(() => {
     if (!dragging) return
@@ -169,15 +158,13 @@ export default function QueuePanel({
     const from = queue.findIndex((entry) => entry.entry_id === entryId)
     if (from < 0) return
     if (entryId === snapshot?.current_entry_id) {
-      onNotice('This video is playing now.', 'info')
+      onNotice('This video is already playing.', 'info')
       return
     }
-    const currentIndex = queue.findIndex((entry) => entry.entry_id === snapshot?.current_entry_id)
-    // `queueReorder` inserts after removing the item, so account for the index
-    // shift when the moving item started above the current one.
-    const target = currentIndex < 0
+    const currentQueueIndex = queue.findIndex((entry) => entry.entry_id === snapshot?.current_entry_id)
+    const target = currentQueueIndex < 0
       ? 0
-      : Math.max(0, Math.min(queue.length - 1, (currentIndex > from ? currentIndex - 1 : currentIndex) + 1))
+      : Math.max(0, Math.min(queue.length - 1, (currentQueueIndex > from ? currentQueueIndex - 1 : currentQueueIndex) + 1))
     if (from === target) {
       onNotice('This video is already next.', 'info')
       return
@@ -185,19 +172,57 @@ export default function QueuePanel({
     void guard(() => queueReorder(entryId, target))
   }
 
+  const receiverLabel = castConnected
+    ? (castDeviceName ? `Connected to ${castDeviceName}` : 'Receiver connected')
+    : 'No receiver connected'
+
   return (
     <div className="queue-panel">
-      <PlaylistManager
-        snapshot={snapshot}
-        selectedMediaIds={selectedMediaIds}
-        onNotice={onNotice}
-        onSelectionConsumed={onSelectionConsumed}
-      />
+      <section className="queue-section now-playing-section" aria-labelledby="now-playing-title">
+        <div className="queue-section-head">
+          <div>
+            <div className="section-eyebrow">NOW PLAYING</div>
+            <h2 id="now-playing-title">Now playing</h2>
+            <p>The active video comes from the playback queue. Use Up next to control what follows.</p>
+          </div>
+        </div>
+
+        <div className="now-playing-card">
+          <div className={`now-playing-art ${currentEntry ? 'active' : ''}`} aria-hidden="true">
+            {currentEntry ? <Radio size={28} /> : <ListMusic size={28} />}
+          </div>
+          <div className="now-playing-copy">
+            <div className="now-playing-kicker">
+              <span className={`queue-state state-${snapshot?.state ?? 'idle'}`}>{stateLabel(snapshot?.state ?? 'idle')}</span>
+              <span className="now-playing-receiver">{receiverLabel}</span>
+            </div>
+            <strong className="now-playing-title" title={currentEntry?.filename ?? undefined}>
+              {currentEntry?.filename ?? 'Nothing is playing'}
+            </strong>
+            <span className="now-playing-meta">
+              {currentEntry
+                ? `${formatDuration(currentEntry.duration_seconds)}${upcomingCount > 0 ? ` • ${upcomingCount} up next` : ' • Nothing queued after this'}`
+                : 'Pick a video or play a playlist to start.'}
+            </span>
+            {snapshot?.message && <span className="now-playing-message">{snapshot.message}</span>}
+          </div>
+          <div className="now-playing-controls" aria-label="Now playing controls">
+            <button onClick={() => void guard(async () => playPrevious())} disabled={!canControl} aria-label="Previous" title="Previous"><SkipBack size={16} /></button>
+            <button className="primary" onClick={onTogglePlay} disabled={!canControl} aria-label={isPlaying ? 'Pause' : 'Play'} title={isPlaying ? 'Pause' : 'Play'}>
+              {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+            </button>
+            <button onClick={() => void guard(async () => commandNext())} disabled={!canNext} aria-label="Next" title={canNext ? 'Next' : 'End of queue'}><SkipForward size={16} /></button>
+          </div>
+        </div>
+        {!castConnected && currentEntry && (
+          <div className="queue-error" role="status"><AlertCircle size={15} />Connect a receiver to control playback on your TV.</div>
+        )}
+      </section>
 
       <section className="queue-section" aria-labelledby="queue-title">
         <div className="queue-section-head">
-          <div><div className="section-eyebrow">PLAYBACK</div><h2 id="queue-title">Playback queue</h2><p>Order, mode and recovery are owned by the app — not the browser.</p></div>
-          <button className="queue-ghost-button" onClick={() => void guard(async () => { await queueClear(); onNotice('Queue cleared.', 'info') })} disabled={busy || !snapshot?.queue.length}><Trash2 size={15} /> Clear</button>
+          <div><div className="section-eyebrow">UP NEXT</div><h2 id="queue-title">Playback queue</h2><p>This is the real playback order. Reorder items here to change what plays next.</p></div>
+          <button className="queue-ghost-button" onClick={() => void guard(async () => { await queueClear(); onNotice('Queue cleared.', 'info') })} disabled={busy || !snapshot?.queue.length}><Trash2 size={15} /> Clear queue</button>
         </div>
 
         <div className="queue-modes" role="group" aria-label="Playback options">
@@ -217,10 +242,9 @@ export default function QueuePanel({
 
         <div className="queue-status-row">
           <span className={`queue-state state-${snapshot?.state ?? 'idle'}`} />
-          <strong>{snapshot?.state ?? 'idle'}</strong>
-          <span>{snapshot?.message ?? (snapshot?.queue.length ? `${snapshot.queue.length} items · ${formatDuration(queueDuration)}` : 'Queue is empty')}</span>
-          {snapshot?.state === 'recovering' && <button className="queue-recover" onClick={() => void guard(async () => { await recoverPlayback(); onNotice('Reconnecting and resuming.', 'info') })} disabled={busy}><RefreshCw size={15} /> Reconnect &amp; resume</button>}
-          {snapshot?.state === 'disconnected' && <button className="queue-recover" onClick={() => void guard(async () => { await recoverPlayback(); onNotice('Reconnecting and resuming.', 'info') })} disabled={busy}><RefreshCw size={15} /> Reconnect &amp; resume</button>}
+          <strong>{stateLabel(snapshot?.state ?? 'idle')}</strong>
+          <span>{snapshot?.queue.length ? `${snapshot.queue.length} items • ${formatDuration(queueDuration)}` : 'Queue is empty'}</span>
+          {(snapshot?.state === 'recovering' || snapshot?.state === 'disconnected') && <button className="queue-recover" onClick={() => void guard(async () => { await recoverPlayback(); onNotice('Reconnecting and resuming.', 'info') })} disabled={busy}><RefreshCw size={15} /> Reconnect &amp; resume</button>}
         </div>
         {snapshot?.last_error && <div className="queue-error" role="alert"><AlertCircle size={15} />{snapshot.last_error}</div>}
 
@@ -231,7 +255,7 @@ export default function QueuePanel({
         </div>
 
         <div className="queue-list" role="list" ref={queueListRef}>
-          {!snapshot?.queue.length ? <div className="queue-empty"><ListMusic size={22} /><span>No videos in the queue. Select videos in the Media library or add a playlist above.</span></div> : snapshot.queue.map((entry, index) => {
+          {!snapshot?.queue.length ? <div className="queue-empty"><ListMusic size={22} /><span>No videos in the queue. Select videos in the Media library or add a playlist.</span></div> : snapshot.queue.map((entry, index) => {
             const tone = entryTone(entry, snapshot)
             const isDragging = drag?.entryId === entry.entry_id
             const isDropTarget = !!drag && !isDragging && dropBeforeId === entry.entry_id
@@ -253,7 +277,10 @@ export default function QueuePanel({
                   aria-label={`Drag ${entry.filename} to reorder`}
                 ><GripVertical size={16} className="queue-grip" aria-hidden="true" /></button>
                 <span className="queue-index">{index + 1}</span>
-                <div className="queue-item-copy"><strong title={entry.filename}>{entry.filename}</strong><span>{formatDuration(entry.duration_seconds)}</span></div>
+                <div className="queue-item-copy">
+                  <strong title={entry.filename}>{entry.filename}</strong>
+                  <span>{isCurrent ? `Now playing${entry.duration_seconds ? ` • ${formatDuration(entry.duration_seconds)}` : ''}` : formatDuration(entry.duration_seconds)}</span>
+                </div>
                 <span className={`queue-badge badge-${tone}`}>{entryLabel(tone)}</span>
                 <div className="queue-item-actions">
                   <button onClick={() => void guard(async () => playNow(entry.entry_id))} disabled={busy || !available} title="Play now" aria-label={`Play ${entry.filename} now`}><Play size={14} /></button>
@@ -268,14 +295,12 @@ export default function QueuePanel({
         </div>
       </section>
 
-      <section className="queue-section" aria-labelledby="history-title">
-        <div className="queue-section-head"><div><div className="section-eyebrow">ACTIVITY</div><h2 id="history-title">Watch history</h2><p>Recorded from actual receiver playback.</p></div><button className="queue-ghost-button" onClick={() => void clearHistory()} disabled={busy || !snapshot?.history.length}><Trash2 size={15} /> Clear history</button></div>
-        <div className="history-list">
-          {snapshot?.history.length ? snapshot.history.map((entry) => (
-            <div key={entry.id} className="history-row"><Clock3 size={14} /><span title={entry.filename}>{entry.filename}</span><small>{entry.completion_state ?? 'started'}</small><small>{formatDuration(entry.watched_seconds)}</small></div>
-          )) : <div className="playlist-empty">No completed playback recorded yet.</div>}
-        </div>
-      </section>
+      <PlaylistManager
+        snapshot={snapshot}
+        selectedMediaIds={selectedMediaIds}
+        onNotice={onNotice}
+        onSelectionConsumed={onSelectionConsumed}
+      />
 
       <div className="queue-player-hints">
         <button onClick={onTogglePlay} disabled={!canControl}><span>{isPlaying ? <Pause size={15} /> : <Play size={15} />}</span> {isPlaying ? 'Pause' : 'Play'}</button>
@@ -284,7 +309,7 @@ export default function QueuePanel({
         <small>Previous restarts the current video after {snapshot?.previous_restart_threshold_seconds ?? 30}s. With Shuffle on, it follows actual play history.</small>
       </div>
       {!available && <div className="queue-error"><AlertCircle size={15} />Queue controls require the installed Windows desktop app.</div>}
-      {busy && <div className="queue-busy"><LoaderCircle size={15} className="spin-icon" /> Updating…</div>}
+      {busy && <div className="queue-busy"><LoaderCircle size={15} className="spin-icon" /> Updating...</div>}
     </div>
   )
 }

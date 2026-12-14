@@ -469,12 +469,17 @@ export default function PlaylistManager({
             >
               <span className="playlist-item-index"><GripVertical size={12} className="playlist-grip" />{index + 1}</span>
               <span className="playlist-item-art">
-                {thumbnailByMediaId.has(item.media_file_id)
-                  ? <img src={convertFileSrc(thumbnailByMediaId.get(item.media_file_id)!)} alt="" />
-                  : <Disc3 size={14} />}
+                <Disc3 size={12} strokeWidth={1.5} />
+                {snapshot?.current_media_file_id === item.media_file_id && <span className="playlist-item-playing-dot" aria-hidden="true" />}
               </span>
-              <span className="playlist-item-copy" title={item.filename}>{item.filename}{item.availability_state !== 'available' && <em> · missing</em>}{snapshot?.current_media_file_id === item.media_file_id && <em> · playing</em>}</span>
-              <span className="playlist-item-time">{formatDuration(item.duration_seconds)}</span>
+              <span className="playlist-item-copy" title={item.filename}>
+                <strong>{item.filename}</strong>
+                <em>{snapshot?.current_media_file_id === item.media_file_id ? (snapshot?.state === 'paused' ? 'Paused now' : snapshot?.state === 'buffering' || snapshot?.state === 'loading' || snapshot?.state === 'connecting' ? 'Loading now' : 'Now playing') : item.availability_state !== 'available' ? 'Missing from library' : 'Local file'}</em>
+              </span>
+              <span className={`playlist-item-time ${snapshot?.current_media_file_id === item.media_file_id ? 'is-current' : ''}`}>
+                {snapshot?.current_media_file_id === item.media_file_id ? <span className="playlist-now-pill">NOW</span> : null}
+                {formatDuration(item.duration_seconds)}
+              </span>
               <div className="playlist-item-actions">
                 <button onClick={() => void guard(async () => playMediaNow(item.media_file_id))} disabled={busy} title="Play now" aria-label={`Play ${item.filename}`}><Play size={13} /></button>
                 <button onClick={() => void guard(async () => queueAdd([item.media_file_id], 'play_next'))} disabled={busy} title="Play next in queue" aria-label={`Play ${item.filename} next`}><SkipForward size={13} /></button>

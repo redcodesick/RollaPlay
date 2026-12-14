@@ -1,5 +1,5 @@
 import {
-  Cast, LoaderCircle, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX,
+  Cast, LoaderCircle, Pause, Play, Power, SkipBack, SkipForward, Volume2, VolumeX,
 } from 'lucide-react'
 import { formatSeconds, playerStateLabel } from '../cast'
 
@@ -28,6 +28,8 @@ export type PlayerBarProps = {
   onCommitSeek: () => void
   onCancelSeek: () => void
   onOpenConnect: () => void
+  onDisconnect: () => void
+  disconnecting?: boolean
   onMute: () => void
   onVolume: (value: number) => void
 }
@@ -57,6 +59,8 @@ export default function PlayerBar({
   onCommitSeek,
   onCancelSeek,
   onOpenConnect,
+  onDisconnect,
+  disconnecting = false,
   onMute,
   onVolume,
 }: PlayerBarProps) {
@@ -125,6 +129,18 @@ export default function PlayerBar({
           <Cast size={18} className={castConnected ? 'casting' : ''} />
           <span>{castDevice ?? 'No Cast device'}</span>
         </button>
+        {castConnected && (
+          <button
+            className="player-disconnect"
+            disabled={disconnecting}
+            onClick={onDisconnect}
+            title={`Disconnect from ${castDevice ?? 'receiver'}`}
+            aria-label={`Disconnect from ${castDevice ?? 'receiver'}`}
+          >
+            {disconnecting ? <LoaderCircle size={14} className="spin-icon" /> : <Power size={14} />}
+            <span>{disconnecting ? 'Disconnecting' : 'Disconnect'}</span>
+          </button>
+        )}
         <div className="player-volume">
           <button
             aria-label={muted ? 'Unmute' : 'Mute'}

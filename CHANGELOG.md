@@ -2,6 +2,17 @@
 
 All notable changes to RollaPlay are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.6] - 2026-12-14
+
+### Changed
+
+- Playlists page now leads with a clear **Now playing** card showing the current video, playback state, and connected receiver, with **Up next** separated as the real playback queue.
+- Saved playlist rows now clearly mark the currently playing item.
+
+### Added
+
+- A **Disconnect** control when a receiver is connected, available from the player bar and the Connect panel (while keeping Switch to disconnect and choose another receiver).
+
 ## [0.4.5] - 2026-11-27
 
 ### Added

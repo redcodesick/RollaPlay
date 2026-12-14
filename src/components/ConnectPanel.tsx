@@ -125,7 +125,6 @@ export default function ConnectPanel({
   const activeIsDlna = !!dlnaStatus?.selected && connectedDevice
     ?.toLocaleLowerCase() === dlnaStatus.selected.name.toLocaleLowerCase()
 
-  useEffect(() => { pendingRef.current = pending }, [pending])
 
   useEffect(() => {
     if (!open) return
@@ -214,6 +213,7 @@ export default function ConnectPanel({
   async function connect(device: CastDevice) {
     if (connecting) return
     setPending(device)
+    pendingRef.current = device
     setConnecting(true)
     setFailed(null)
     try {
@@ -227,10 +227,11 @@ export default function ConnectPanel({
         setDlnaStatus(await getDlnaStatus().catch(() => null))
         await launchCastSender()
         await castRequestSession(device)
-        onNotice(`Opening Chrome’s Cast dialog for ${device.name}. Choose it to finish connecting.`, 'info')
+        onNotice(`Opening Chrome's Cast dialog for ${device.name}. Choose it to finish connecting.`, 'info')
       }
       if (device.transport === 'dlna') {
         setPending(null)
+        pendingRef.current = null
         setConnecting(false)
       }
     } catch (error) {
@@ -243,22 +244,41 @@ export default function ConnectPanel({
 
   function cancelConnection() {
     setPending(null)
+    pendingRef.current = null
     setConnecting(false)
     setFailed(null)
   }
 
-  async function switchDevice() {
+  async function disconnectCurrent(forSwitch = false) {
+    if (connecting) return
+    const name = connectedDevice ?? 'receiver'
+    setConnecting(true)
+    setFailed(null)
     try {
       if (dlnaStatus?.selected) {
         await disconnectDlna()
         setDlnaStatus(await getDlnaStatus().catch(() => null))
       } else {
-        await castSendControl('disconnect')
+        await endCastSession()
       }
-      onNotice('Receiver disconnected. Choose another device.', 'info')
+      setPending(null)
+      pendingRef.current = null
+      if (forSwitch) {
+        await new Promise((resolve) => window.setTimeout(resolve, 300))
+        await refreshDevices().catch(() => undefined)
+        onNotice('Receiver disconnected. Select another device from the list.', 'info')
+      } else {
+        onNotice(`Disconnected from ${name}. Your library and playback position are kept.`, 'info')
+      }
     } catch (error) {
       onNotice(errorMessage(error), 'error')
+    } finally {
+      setConnecting(false)
     }
+  }
+
+  async function switchDevice() {
+    await disconnectCurrent(true)
   }
 
   async function selectLg(device: LgTvDevice) {
@@ -385,7 +405,12 @@ export default function ConnectPanel({
             {receiverPlaying && <i />}
             {receiverPlaying ? 'PLAYING HERE' : receiverPaused ? 'PAUSED' : 'READY'}
           </span>
-          <button className="connect-switch" onClick={() => void switchDevice()} title="Disconnect to choose another receiver">SWITCH</button>
+          <div className="connect-current-actions">
+            <button className="connect-switch danger" onClick={() => void disconnectCurrent()} disabled={connecting} title="Disconnect this receiver">
+              {connecting ? <LoaderCircle size={12} className="spin-icon" /> : <Power size={12} />} DISCONNECT
+            </button>
+            <button className="connect-switch" onClick={() => void switchDevice()} disabled={connecting} title="Disconnect and choose another receiver">SWITCH</button>
+          </div>
         </div>
       )}
 

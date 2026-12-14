@@ -18,7 +18,7 @@ import SoftwareUpdates, { useSoftwareUpdate, type SoftwareUpdateController } fro
 import PlayerBar from './components/PlayerBar'
 import { CastCheck, ChromeCheck, NetworkCheck } from './components/SetupChecks'
 import {
-  castDeviceName, castSendControl, clickCastSender, embedCastSender, formatSeconds,
+  castDeviceName, castSendControl, clickCastSender, disconnectDlna, embedCastSender, formatSeconds,
   getCastPlaybackState, getDlnaStatus, hideCastSender, isCastAvailable, launchCastSender,
   onCastPlaybackEvent, showCastSender, type DlnaStatus, type SenderHostRect,
 } from './cast'
@@ -578,6 +578,7 @@ function App() {
   const [notice, setNotice] = useState<{ message: string; level: Phase5Notification['level'] } | null>(null)
   const [connectOpen, setConnectOpen] = useState(false)
   const [playingOverride, setPlayingOverride] = useState<boolean | null>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
   const [volumePreview, setVolumePreview] = useState<number | null>(null)
   const [mutePreview, setMutePreview] = useState<boolean | null>(null)
   // One updater for the session: a read-only check runs at startup, while
@@ -742,7 +743,7 @@ function App() {
     return () => { active = false; void unlisten.then((off) => off()) }
   }, [castReady, showNotice])
   const { data: castPlayback } = useSWR(castReady ? 'cast-playback-state' : null, getCastPlaybackState, { refreshInterval: 1500 })
-  const { data: dlnaStatus } = useSWR<DlnaStatus>(castReady ? 'dlna-status' : null, getDlnaStatus, { refreshInterval: 3000 })
+  const { data: dlnaStatus, mutate: mutateDlna } = useSWR<DlnaStatus>(castReady ? 'dlna-status' : null, getDlnaStatus, { refreshInterval: 3000 })
   const castTransport = dlnaStatus?.selected ? 'dlna' as const : 'cast' as const
   const castDevice = castDeviceName(castPlayback)
   const castTitle = castPlayback?.filename ?? null
@@ -882,6 +883,26 @@ function App() {
       showNotice(typeof error === 'string' ? error : error instanceof Error ? error.message : String(error), 'error')
     }
   }, [castDevice, showNotice])
+  const disconnectReceiver = useCallback(async () => {
+    if (disconnecting) return
+    const name = castDevice ?? dlnaStatus?.selected?.name ?? 'receiver'
+    debugLog('wizard', 'button_click', { control: 'disconnect_receiver', transport: castTransport, device: name })
+    setDisconnecting(true)
+    try {
+      if (dlnaStatus?.selected) {
+        await disconnectDlna()
+        await mutateDlna()
+      } else {
+        await castSendControl('disconnect')
+      }
+      setPlayingOverride(null)
+      showNotice(`Disconnected from ${name}. Your library and playback position are kept.`, 'info')
+    } catch (error) {
+      showNotice(typeof error === 'string' ? error : error instanceof Error ? error.message : String(error), 'error')
+    } finally {
+      setDisconnecting(false)
+    }
+  }, [castDevice, castTransport, disconnecting, dlnaStatus?.selected, mutateDlna, showNotice])
   const toggleCastPlay = () => {
     if (!castReady || !castConnected || !castHasMedia) return
     setPlayingOverride(!isPlaying)
@@ -944,7 +965,7 @@ function App() {
         {active === 'Settings' ? <SettingsView onManage={browse} onPlayback={() => setActive('Playlists')} onDownloader={() => setActive('Downloader')} onAbout={() => setAboutOpen(true)} />
           : active === 'Downloader' ? <Downloader />
           : active === 'Library' ? <MediaLibrary searchQuery={query} selectedMediaIds={selectedMediaIds} onSelectionChange={setSelectedMediaIds} />
-          : active === 'Playlists' ? <section className="section-page queue-page"><div className="section-eyebrow">YOUR COLLECTION</div><h1>Playlists &amp; queue</h1><p>Saved playlists first, then the active playback queue and receiver-driven playback controls.</p><QueuePanel snapshot={phase5Snapshot ?? null} castConnected={castConnected} selectedMediaIds={selectedMediaIds} onNotice={showNotice} onSelectionConsumed={() => setSelectedMediaIds([])} onTogglePlay={toggleCastPlay} isPlaying={castState === 'PLAYING'} onHistoryCleared={() => void mutatePhase5()} /></section>
+          : active === 'Playlists' ? <section className="section-page queue-page"><div className="section-eyebrow">YOUR COLLECTION</div><h1>Playlists &amp; queue</h1><p>See what is playing now, what is up next, and manage your saved playlists.</p><QueuePanel snapshot={phase5Snapshot ?? null} castConnected={castConnected} castDeviceName={castDevice} selectedMediaIds={selectedMediaIds} onNotice={showNotice} onSelectionConsumed={() => setSelectedMediaIds([])} onTogglePlay={toggleCastPlay} isPlaying={isPlaying} onHistoryCleared={() => void mutatePhase5()} /></section>
           : active === 'Recently added' ? <section className="section-page">
             <div className="section-eyebrow">YOUR COLLECTION</div>
             <h1>{pageTitle}</h1>
@@ -1021,6 +1042,8 @@ function App() {
         onCommitSeek={commitSeek}
         onCancelSeek={() => setSeekPreview(null)}
         onOpenConnect={() => void openConnect()}
+        onDisconnect={() => void disconnectReceiver()}
+        disconnecting={disconnecting}
         onMute={() => {
           const nextMuted = !(mutePreview ?? !!castPlayback?.muted)
           setMutePreview(nextMuted)
