@@ -11,6 +11,7 @@ import Downloader from './components/Downloader'
 import CastPanel from './components/CastPanel'
 import ConnectPanel from './components/ConnectPanel'
 import QueuePanel from './components/QueuePanel'
+import NowPlayingCard from './components/NowPlayingCard'
 import { FolderList, useMediaFolders } from './components/LibraryFolders'
 import MediaPicker from './components/MediaPicker'
 import PlaylistManager from './components/PlaylistManager'
@@ -991,6 +992,29 @@ function App() {
           </section>
           : <>
           <section className="welcome-row"><div><div className="section-eyebrow"><span className="eyebrow-line" /> YOUR PERSONAL MEDIA SPACE</div><h1>Good evening<span className="title-period">.</span></h1><p>Your movies, your space. All stored locally.</p></div><button className="quick-add" onClick={browse}><Plus size={17} /> Add media</button></section>
+          {(castConnected || phase5Snapshot?.current_entry_id) && (
+            <section className="home-now-playing" aria-labelledby="home-now-playing-title">
+              <div className="section-heading-row">
+                <div>
+                  <div className="section-eyebrow">NOW PLAYING</div>
+                  <h2 id="home-now-playing-title">Now playing</h2>
+                </div>
+                <button className="text-link" onClick={() => setActive('Playlists')}>Open queue <span>→</span></button>
+              </div>
+              <NowPlayingCard
+                snapshot={phase5Snapshot ?? null}
+                castConnected={castConnected}
+                castDeviceName={castDevice}
+                isPlaying={isPlaying}
+                canControl={!!(castReady && castConnected && phase5Snapshot?.current_entry_id)}
+                canNext={!!(castReady && castConnected && phase5Snapshot && hasPlayableQueueEntry(phase5Snapshot) && (!!phase5Snapshot.next_entry_id || phase5Snapshot.repeat === 'all' || !phase5Snapshot.current_entry_id))}
+                onTogglePlay={toggleCastPlay}
+                onPrevious={queuePrevious}
+                onNext={queueNext}
+                compact
+              />
+            </section>
+          )}
           <HomeSpotlight
             playlists={playlists}
             recentFiles={recentFiles}

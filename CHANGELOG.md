@@ -2,6 +2,17 @@
 
 All notable changes to RollaPlay are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.8] - 2026-12-14
+
+### Added
+
+- Home now shows a **Now playing** card (with playback controls and an Open queue link) when there is an active queue item or a connected receiver.
+
+### Fixed
+
+- Fixed Now Playing / queue layout overlap issues (status pill and long titles/receiver names no longer collide; queue rows and mobile playlist rows wrap safely).
+- Connect panel receiver row now wraps on small widths so Disconnect/Switch controls do not overlap device details.
+
 ## [0.4.7] - 2026-12-14
 
 ### Fixed

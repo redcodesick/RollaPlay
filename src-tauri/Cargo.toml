@@ -1,6 +1,6 @@
 [package]
 name = "rollaplay"
-version = "0.4.7"
+version = "0.4.8"
 description = "RollaPlay Ã¢â‚¬â€ local media, loud attitude"
 authors = ["RockNRolla"]
 edition = "2021"

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AlertCircle, ArrowDown, ArrowUp, GripVertical,
-  ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, Radio, RefreshCw, Repeat, Repeat1,
+  ListMusic, ListPlus, LoaderCircle, Pause, Play, Plus, RefreshCw, Repeat, Repeat1,
   Shuffle, SkipBack, SkipForward, Trash2, X,
 } from 'lucide-react'
+import NowPlayingCard from './NowPlayingCard'
 import {
   formatDuration, hasPlayableQueueEntry, isPlaylistAvailable,
   playNext as commandNext, playNow, playPrevious,
@@ -94,9 +95,6 @@ export default function QueuePanel({
   const queue = snapshot?.queue ?? []
   const queueRef = useRef(queue)
   queueRef.current = queue
-  const currentEntry = queue.find((entry) => entry.entry_id === snapshot?.current_entry_id) ?? null
-  const currentIndex = currentEntry ? queue.findIndex((entry) => entry.entry_id === currentEntry.entry_id) : -1
-  const upcomingCount = currentIndex >= 0 ? Math.max(0, queue.length - currentIndex - 1) : queue.length
   const remainingQueue = drag ? queue.filter((entry) => entry.entry_id !== drag.entryId) : queue
   const dropBeforeId = drag ? (remainingQueue[drag.targetIndex]?.entry_id ?? '') : ''
 
@@ -172,9 +170,6 @@ export default function QueuePanel({
     void guard(() => queueReorder(entryId, target))
   }
 
-  const receiverLabel = castConnected
-    ? (castDeviceName ? `Connected to ${castDeviceName}` : 'Receiver connected')
-    : 'No receiver connected'
 
   return (
     <div className="queue-panel">
@@ -187,34 +182,18 @@ export default function QueuePanel({
           </div>
         </div>
 
-        <div className="now-playing-card">
-          <div className={`now-playing-art ${currentEntry ? 'active' : ''}`} aria-hidden="true">
-            {currentEntry ? <Radio size={28} /> : <ListMusic size={28} />}
-          </div>
-          <div className="now-playing-copy">
-            <div className="now-playing-kicker">
-              <span className={`queue-state state-${snapshot?.state ?? 'idle'}`}>{stateLabel(snapshot?.state ?? 'idle')}</span>
-              <span className="now-playing-receiver">{receiverLabel}</span>
-            </div>
-            <strong className="now-playing-title" title={currentEntry?.filename ?? undefined}>
-              {currentEntry?.filename ?? 'Nothing is playing'}
-            </strong>
-            <span className="now-playing-meta">
-              {currentEntry
-                ? `${formatDuration(currentEntry.duration_seconds)}${upcomingCount > 0 ? ` • ${upcomingCount} up next` : ' • Nothing queued after this'}`
-                : 'Pick a video or play a playlist to start.'}
-            </span>
-            {snapshot?.message && <span className="now-playing-message">{snapshot.message}</span>}
-          </div>
-          <div className="now-playing-controls" aria-label="Now playing controls">
-            <button onClick={() => void guard(async () => playPrevious())} disabled={!canControl} aria-label="Previous" title="Previous"><SkipBack size={16} /></button>
-            <button className="primary" onClick={onTogglePlay} disabled={!canControl} aria-label={isPlaying ? 'Pause' : 'Play'} title={isPlaying ? 'Pause' : 'Play'}>
-              {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-            </button>
-            <button onClick={() => void guard(async () => commandNext())} disabled={!canNext} aria-label="Next" title={canNext ? 'Next' : 'End of queue'}><SkipForward size={16} /></button>
-          </div>
-        </div>
-        {!castConnected && currentEntry && (
+        <NowPlayingCard
+          snapshot={snapshot}
+          castConnected={castConnected}
+          castDeviceName={castDeviceName}
+          isPlaying={isPlaying}
+          canControl={canControl}
+          canNext={canNext}
+          onTogglePlay={onTogglePlay}
+          onPrevious={() => void guard(async () => playPrevious())}
+          onNext={() => void guard(async () => commandNext())}
+        />
+        {!castConnected && snapshot?.current_entry_id && (
           <div className="queue-error" role="status"><AlertCircle size={15} />Connect a receiver to control playback on your TV.</div>
         )}
       </section>
@@ -286,7 +265,7 @@ export default function QueuePanel({
                 <span className="queue-index">{index + 1}</span>
                 <div className="queue-item-copy">
                   <strong title={entry.filename}>{entry.filename}</strong>
-                  <span>{isCurrent ? `Now playing${entry.duration_seconds ? ` • ${formatDuration(entry.duration_seconds)}` : ''}` : formatDuration(entry.duration_seconds)}</span>
+                  <span>{isCurrent ? `Now playing${entry.duration_seconds ? ` · ${formatDuration(entry.duration_seconds)}` : ''}` : formatDuration(entry.duration_seconds)}</span>
                 </div>
                 <span className={`queue-badge badge-${tone}`}>{entryLabel(tone)}</span>
                 <div className="queue-item-actions">
